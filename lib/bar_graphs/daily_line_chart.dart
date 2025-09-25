@@ -14,7 +14,7 @@ class DailyLineChart extends StatelessWidget {
     // Fill missing days with 0
     final fullData = {
       for (int i = 1; i <= daysInMonth; i++) i: dailyTotals[i] ?? 0.0,
-    };  
+    };
 
     /// Chart width -> scrollable
     final chartWidth = daysInMonth * 25.0; // bigger spacing per day

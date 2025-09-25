@@ -193,7 +193,7 @@ class _ExpenseListViewState extends State<ExpenseListView> {
               bool updated = await dbProvider.updateExpense(
                 id: expense[DbHelperExpense.COLUMN_EXPENSE_ID],
                 name: name,
-                amount: amount,
+                   amount: amount,
                 datetime:
                 expense[DbHelperExpense.COLUMN_DATE], // keep original date
               );

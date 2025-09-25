@@ -12,43 +12,95 @@
 // • Custom widgets: DailyLineChart, MyBarGraph1, MyListTile, ExpenseListView
 // =============================================================
 
+import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../appDrawer/appDrawer.dart';
 import '../bar_graphs/daily_line_chart.dart';
 import '../bar_graphs/montly_yearly_chart.dart';
 import '../components/list_tile.dart';
 import '../db_helper/local/dbhelper_expense.dart';
+import '../expenseCategory/ExpenseCategory.dart';
 import '../expense_list_view/expense_view.dart';
 import '../helper_function/helper_function.dart';
 import '../log_in/login.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  HomePage({super.key});
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
+  /// This is for the ExpenseCategory for the user choose
+  /// List of expense which type of expense
+  ExpenseCategory? selectedCategory;
+  final List<ExpenseCategory> categories = [
+    ExpenseCategory(name: "Food", icon: Icons.fastfood),
+    ExpenseCategory(name: "Travel", icon: Icons.directions_car),
+    ExpenseCategory(name: "Shopping", icon: Icons.shopping_cart),
+    ExpenseCategory(name: "Entertainment", icon: Icons.movie),
+    ExpenseCategory(name: "Other", icon: Icons.category),
+  ];
 
   /// This are the controller
   final TextEditingController nameController = TextEditingController();
   final TextEditingController amountController = TextEditingController();
 
+  /// call ImagePicker
+  final ImagePicker _imagePicker = ImagePicker();
+  File? _imageFile;
 
   /// Local cache placeholder
   List<Map<String, dynamic>> expenses = [];
+
   /// Placeholder for monthly summery
   Map<String, double> monthlySummary = {};
 
-  bool _showDaily = false;     ///  toggle state this for the daily to monthly chart
-  bool _onlyCurrentYear = false; /// this for the year to current year
+  bool _showDaily = false;
+
+  ///  toggle state this for the daily to monthly chart
+  bool _onlyCurrentYear = false;
+
+  /// this for the year to current year
+
+  /// Shared-preference
+  /// this use for the load the data and save the image path
+  Future<void> loadProfileImage() async {
+    final prefs = await SharedPreferences.getInstance();
+    final path = prefs.getString('profile_image');
+
+    if (path != null && File(path).existsSync()) {
+      setState(() {
+        _imageFile = File(path);
+      });
+    }
+  }
+
+  // Save image path to SharedPreferences
+  Future<void> saveProfileImage(File image) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('profile_image', image.path);
+  }
+
+  /// Call here if image is exits show when i call this
+  @override
+  void initState() {
+    super.initState();
+    loadImagePath();
+  }
 
   @override
   Widget build(BuildContext context) {
     final dbProvider = Provider.of<DbHelperExpense>(context);
+    final user = FirebaseAuth.instance.currentUser;
+    final userEmail = user?.email ?? "No Email";
 
     return Scaffold(
       /// Floating Add Button
@@ -60,6 +112,7 @@ class _HomePageState extends State<HomePage> {
         elevation: 6,
         shape: const CircleBorder(),
       ),
+
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
 
       ///Bottom Navigation Bar
@@ -140,7 +193,11 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         title: const Text(
           "Expense Tracker",
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 20,
+            color: Colors.white,
+          ),
         ),
         centerTitle: true,
         backgroundColor: Colors.transparent,
@@ -158,7 +215,7 @@ class _HomePageState extends State<HomePage> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.logout, color: Colors.black87),
+            icon: const Icon(Icons.logout, color: Colors.white),
             tooltip: "Logout",
             onPressed: () async {
               await FirebaseAuth.instance.signOut();
@@ -219,6 +276,14 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
 
+      /// user class of drawer
+      drawer: AppDrawer(
+        userEmail: userEmail,
+        imageFile: _imageFile,
+        onCameraTap: _pickerImageFromCamera,
+        onGalleryTap: _pickerImageFormGallery,
+      ),
+
       /// Smooth Gradient Background
       body: Container(
         decoration: const BoxDecoration(
@@ -241,8 +306,12 @@ class _HomePageState extends State<HomePage> {
               return const Center(child: CircularProgressIndicator());
             }
 
-            final allExpenses = snapshot.data!; /// raw list form db
-            final int currentYear = DateTime.now().year; /// this line for filtering
+            final allExpenses = snapshot.data!;
+
+            /// raw list form db
+            final int currentYear = DateTime.now().year;
+
+            /// this line for filtering
 
             final filteredExpenses = _onlyCurrentYear
                 ? allExpenses.where((e) {
@@ -254,10 +323,9 @@ class _HomePageState extends State<HomePage> {
             return SafeArea(
               child: Column(
                 children: [
-
                   /// this for the chart charts
                   _showDaily
-                  /// ---- Daily line chart for current month ----
+                      /// ---- Daily line chart for current month ----
                       ? FutureBuilder<Map<int, double>>(
                           future: dbProvider.calculateDailyTotals(
                             currentYear,
@@ -281,8 +349,7 @@ class _HomePageState extends State<HomePage> {
                             );
                           },
                         )
-
-                  /// this for the future builder across the year
+                      /// this for the future builder across the year
                       : FutureBuilder<Map<int, Map<int, double>>>(
                           future: dbProvider.calculateYearlyMonthlyTotals(),
                           builder: (context, graphSnapshot) {
@@ -333,10 +400,13 @@ class _HomePageState extends State<HomePage> {
                                             context,
                                           ).size.width,
                                           child: MyBarGraph1(
-                                            monthlySummary: ym, /// this for the total
-                                            startMonth: 1,  /// this for the start from the jan
-                                            onBarTap: (month) {
+                                            monthlySummary: ym,
 
+                                            /// this for the total
+                                            startMonth: 1,
+
+                                            /// this for the start from the jan
+                                            onBarTap: (month) {
                                               /// this for tapping the bar to open the expense of this month
                                               showModalBottomSheet(
                                                 context: context,
@@ -346,7 +416,9 @@ class _HomePageState extends State<HomePage> {
                                                 ),
                                               );
                                             },
-                                            displayYear: currentYear, /// this for the label of chart
+                                            displayYear: currentYear,
+
+                                            /// this for the label of chart
                                           ),
                                         ),
                                       ),
@@ -427,7 +499,6 @@ class _HomePageState extends State<HomePage> {
                         : ListView.builder(
                             itemCount: filteredExpenses.length,
                             itemBuilder: (context, index) {
-
                               /// this line for the user enter new data show on the first
                               final expense =
                                   filteredExpenses[filteredExpenses.length -
@@ -442,11 +513,20 @@ class _HomePageState extends State<HomePage> {
                                 'dd-MM-yyyy hh:mm a',
                               ).format(parsedDateTime);
 
+                              // find icon for category
+                              IconData? categoryIcon;
+                              final cat = categories.firstWhere(
+                                    (c) => c.name == expense['category'],
+                                orElse: () => ExpenseCategory(name: '', icon: Icons.money),
+                              );
+                              categoryIcon = cat.icon;
+
                               return MyListTile(
                                 index: index + 1,
                                 name: expense['name'],
                                 amount: expense['amount'].toString(),
                                 datetime: formattedDateTime,
+                                icon: categoryIcon,
                                 onEditPressed: (context) {
                                   _openEditBox(context, dbProvider, expense);
                                 },
@@ -505,15 +585,78 @@ class _HomePageState extends State<HomePage> {
                   decoration: InputDecoration(
                     labelText: "Expense Name",
                     hintText: "Enter expense name",
-                    prefixIcon: const Icon(Icons.edit, color: Colors.indigo),
+                    prefixIcon: Icon(
+                      Icons.edit,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.primary, // auto adapts
+                    ),
                     filled: true,
-                    fillColor: Colors.indigo.shade50.withOpacity(0.3),
+                    fillColor: Theme.of(context).inputDecorationTheme.fillColor,
+                    // from theme
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(15),
-                      borderSide: BorderSide.none,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(15),
+                      borderSide: BorderSide(
+                        color: Theme.of(
+                          context,
+                        ).dividerColor, // subtle border in normal state
+                        width: 1,
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(15),
+                      borderSide: BorderSide(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.primary, // highlight when active
+                        width: 2,
+                      ),
                     ),
                   ),
+                  style: TextStyle(
+                    color: Theme.of(
+                      context,
+                    ).textTheme.bodyLarge?.color, // adapts to theme
+                  ),
                 ),
+                const SizedBox(height: 15),
+
+                /// Here we add to select the drop down button
+                /// user add which tyep of expense to spend money
+                DropdownButtonFormField(
+                  value: selectedCategory,
+                    hint: const Text("Select Category"),
+                      items: categories.map((categories){
+                        return DropdownMenuItem(
+                          value: categories,
+                          child: Row(
+                            children: [
+                              Icon(categories.icon, color: Colors.blue),
+                              const SizedBox(width: 10),
+                              Text(categories.name),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    onChanged: (value) {
+                      setState(() {
+                        selectedCategory = value;
+                      });
+                },
+                  validator: (value) => value == null ? "Please select a category" : null,
+                  decoration: InputDecoration(
+                    label: Text("Category"),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(15),
+                    ),
+                    contentPadding:
+                    const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                  ),
+                ),
+
                 const SizedBox(height: 15),
                 TextField(
                   controller: amountController,
@@ -525,11 +668,23 @@ class _HomePageState extends State<HomePage> {
                       Icons.attach_money,
                       color: Colors.green,
                     ),
-                    filled: true,
-                    fillColor: Colors.indigo.shade50.withOpacity(0.3),
+                    floatingLabelBehavior: FloatingLabelBehavior.auto,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(15),
-                      borderSide: BorderSide.none,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(15),
+                      borderSide: BorderSide(
+                        color: Colors.grey.shade400, // normal border
+                        width: 1,
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(15),
+                      borderSide: const BorderSide(
+                        color: Colors.indigo, // active border color
+                        width: 2,
+                      ),
                     ),
                   ),
                 ),
@@ -599,6 +754,7 @@ class _HomePageState extends State<HomePage> {
       onPressed: () {
         nameController.clear();
         amountController.clear();
+        selectedCategory = null;
         Navigator.pop(context);
       },
       child: const Text("Cancel", style: TextStyle(color: Colors.red)),
@@ -612,6 +768,8 @@ class _HomePageState extends State<HomePage> {
         final name = nameController.text.trim();
         final amountText = amountController.text.trim();
 
+
+
         if (name.isEmpty || amountText.isEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text("⚠️ Please fill all fields!")),
@@ -624,8 +782,19 @@ class _HomePageState extends State<HomePage> {
         bool check = await dbProvider.addExpense(
           name: name,
           amount: amount,
+          category:selectedCategory!.name ,
           date: DateTime.now().toString(),
+
         );
+
+        /// if user does not select the category
+        /// show the message
+        if (selectedCategory == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("⚠️ Please select a category!")),
+          );
+          return;
+        }
 
         if (check) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -633,6 +802,7 @@ class _HomePageState extends State<HomePage> {
           );
           nameController.clear();
           amountController.clear();
+          selectedCategory = null;
           Navigator.pop(context);
           setState(() {});
         } else {
@@ -687,7 +857,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   /// this for thr delete the data form
-  Future<void> _openEditDelete(BuildContext context, DbHelperExpense dbProvider, int expenseId,) async {final confirm = await showDialog<bool>(
+  Future<void> _openEditDelete(BuildContext context, DbHelperExpense dbProvider, int expenseId,) async {
+    final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text("Delete Expense?"),
@@ -717,5 +888,65 @@ class _HomePageState extends State<HomePage> {
         const SnackBar(content: Text("❌ Failed to delete expense")),
       );
     }
+  }
+
+  /// create two method to add phone like gallery and camera
+  /* 1 */
+  void _pickerImageFromCamera() async {
+    final XFile? image = await _imagePicker.pickImage(
+      source: ImageSource.camera,
+    );
+    if (image != null) {
+      /// here to store the image path
+      final File savedImage = await saveImageToAppDir(File(image.path));
+
+      // You can now use the image.path
+      setState(() {
+        _imageFile = File(image.path);
+      });
+      _imageFile = savedImage;
+    }
+    saveProfileImage(_imageFile!);
+  }
+
+  /* 2 */
+  void _pickerImageFormGallery() async {
+    final XFile? image = await _imagePicker.pickImage(
+      source: ImageSource.gallery,
+    );
+
+    if (image != null) {
+      setState(() {
+        _imageFile = File(image.path);
+      });
+    }
+    saveProfileImage(_imageFile!);
+  }
+
+  /// This have to hold the photo of user
+  Future<void> saveImagePath(File image) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('profile_image', image.path);
+  }
+
+  // Copy image to app folder
+  /// when we the photo but it still hold this
+  Future<File> saveImageToAppDir(File image) async {
+    final appDir = await getApplicationDocumentsDirectory();
+    final fileName = 'profile_image.png';
+    final savedImage = await image.copy('${appDir.path}/$fileName');
+    return savedImage;
+  }
+
+  /// this method to hold image_path
+  Future<String?> loadImagePath() async {
+    final prefs = await SharedPreferences.getInstance();
+    final path = prefs.getString('profile_image');
+    if (path != null && File(path).existsSync()) {
+      setState(() {
+        _imageFile = File(path);
+      });
+    }
+    return null;
   }
 }

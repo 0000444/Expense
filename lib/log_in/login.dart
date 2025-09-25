@@ -67,7 +67,7 @@ class _LoginPageState extends State<LoginPage>
     super.dispose();
   }
 
-  /// 🔐 Login function using Firebase Authentication
+  ///  Login function using Firebase Authentication
   Future<void> login() async {
     try {
       await FirebaseAuth.instance.signInWithEmailAndPassword(
@@ -77,7 +77,7 @@ class _LoginPageState extends State<LoginPage>
 
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => const HomePage()),
+        MaterialPageRoute(builder: (_) =>  HomePage()),
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(

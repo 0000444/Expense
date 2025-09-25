@@ -25,7 +25,7 @@ class _SplashScreenState extends State<SplashScreen> {
       if (user != null) {
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (_) => const HomePage()),
+          MaterialPageRoute(builder: (_) =>  HomePage()),
         );
       } else {
         Navigator.pushReplacement(

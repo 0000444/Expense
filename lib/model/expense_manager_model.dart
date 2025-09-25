@@ -5,12 +5,13 @@ class Expense {
   final String name;
   final double amount;
   final DateTime dateTime;
-
+  final String category; // i want to add this section for user
   Expense({
     required this.id,
     required this.name,
     required this.amount,
-    required this.dateTime});
+    required this.dateTime,
+    required this.category,});
 
   /* When we insert and update the data to user data will in Map<String , dynamic >*/
   Map<String, dynamic> toMap() => {
@@ -18,6 +19,7 @@ class Expense {
     'name': name,
     'amount': amount,
     'dateTime': dateTime.toIso8601String(),
+    'category': category,
   };
 
   /* And when we fetch the data from the */
@@ -26,5 +28,6 @@ class Expense {
     name: map['name'],
     amount: map['amount'],
     dateTime: DateTime.parse(map['dateTime']),
+    category: map['category'],
   );
 }

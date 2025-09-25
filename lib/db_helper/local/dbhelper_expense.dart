@@ -1,5 +1,4 @@
-import 'dart:io';
-import 'package:flutter/cupertino.dart';
+import 'dart:io';import 'package:flutter/cupertino.dart';
 import 'package:path/path.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
@@ -23,6 +22,7 @@ class DbHelperExpense extends ChangeNotifier {
   static final String COLUMN_NAME = 'name';
   static final String COLUMN_AMOUNT = 'amount';
   static final String COLUMN_DATE = 'dateTime';
+  static final String COLUMN_CATEGORY = 'category';
 
 
 
@@ -44,18 +44,25 @@ class DbHelperExpense extends ChangeNotifier {
     //  3. open database and this have two data dbpath and crate table which type of data
     return await openDatabase(
       dbpath,
-      onCreate: (db, version) {
+      version: 2,
+      onCreate: (db, version) async {
         db.execute(
           " CREATE TABLE $TABLE_NAME("
               "$COLUMN_EXPENSE_ID INTEGER PRIMARY KEY AUTOINCREMENT, "
               "$COLUMN_NAME TEXT, "
               "$COLUMN_AMOUNT REAL, "
-              "$COLUMN_DATE TEXT"
+              "$COLUMN_DATE TEXT ,"
+              "$COLUMN_CATEGORY TEXT"
               ")",
         );
+
       },
-      version: 1,
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+        }
+      },
     );
+
   }
 
   /* Now All Queries */
@@ -64,13 +71,17 @@ class DbHelperExpense extends ChangeNotifier {
     required String name,
     required double amount,
     required String date,
+    required String? category, /// this add for the categry
   }) async {
+
+    print("Trying to add expense: $name, $amount, $date, $category"); // ✅
     var db = await getDB();
     int rowEffect = await db.insert(TABLE_NAME, {
       COLUMN_NAME: name,
       COLUMN_AMOUNT: amount,
       /// One change here
       COLUMN_DATE:date,
+      COLUMN_CATEGORY:category,
     });
     if (rowEffect > 0) notifyListeners(); //  Auto UI update if using Provider
     return rowEffect > 0;
@@ -78,7 +89,7 @@ class DbHelperExpense extends ChangeNotifier {
 
   /* 8. Read all Expense */
   Future<List<Map<String, dynamic>>> getAllNote() async {
-    var db = await getDB();
+    final db = await getDB();
     return await db.query(TABLE_NAME);
   }
 
@@ -170,7 +181,7 @@ class DbHelperExpense extends ChangeNotifier {
     final results = await db.rawQuery('''
     SELECT substr($COLUMN_DATE, 1, 10) as only_date, SUM($COLUMN_AMOUNT) as total
     FROM $TABLE_NAME
-    WHERE strftime('%Y', substr($COLUMN_DATE, 1, 10)) = ? 
+    WHERE strftime('%Y', substr($COLUMN_DATE, 1, 10)) = ?
       AND strftime('%m', substr($COLUMN_DATE, 1, 10)) = ?
     GROUP BY only_date
     ORDER BY only_date ASC
@@ -196,3 +207,322 @@ class DbHelperExpense extends ChangeNotifier {
   }
 
 }
+
+// import 'dart:io';
+// import 'package:flutter/material.dart';
+// import 'package:path/path.dart';
+// import 'package:path_provider/path_provider.dart';
+// import 'package:sqflite/sqflite.dart';
+// import 'package:cloud_firestore/cloud_firestore.dart';
+//
+// /// Firestore helper
+// class FirestoreService {
+//   final FirebaseFirestore _db = FirebaseFirestore.instance;
+//
+//   /// Add Expense
+//   Future<DocumentReference> addExpenseToCloud({
+//     required String userId,
+//     required String name,
+//     required double amount,
+//     required String dateIso,
+//   }) async {
+//     final data = {
+//       'name': name,
+//       'amount': amount,
+//       'dateTime': dateIso,
+//       'createdAt': FieldValue.serverTimestamp(),
+//     };
+//     return await _db.collection('user').doc(userId).collection('expense').add(data);
+//   }
+//
+//   /// Update Expense
+//   Future<void> updateExpenseInCloud({
+//     required String userId,
+//     required String docId,
+//     required String name,
+//     required double amount,
+//     required String dateIso,
+//   }) async {
+//     await _db.collection('user').doc(userId).collection('expense').doc(docId).update({
+//       'name': name,
+//       'amount': amount,
+//       'dateTime': dateIso,
+//       'updatedAt': FieldValue.serverTimestamp(),
+//     });
+//   }
+//
+//   /// Delete Expense
+//   Future<void> deleteExpenseFromCloud({
+//     required String userId,
+//     required String docId,
+//   }) async {
+//     await _db.collection('user').doc(userId).collection('expense').doc(docId).delete();
+//   }
+//
+//   /// Fetch all expenses once
+//   Future<List<QueryDocumentSnapshot>> fetchAllExpense(String userId) async {
+//     final snap = await _db
+//         .collection('user')
+//         .doc(userId)
+//         .collection('expense')
+//         .orderBy('createdAt', descending: false)
+//         .get();
+//     return snap.docs;
+//   }
+//
+//   /// Listen for real-time updates
+//   Stream<QuerySnapshot> listenToExpenseStream(String userId) {
+//     return _db
+//         .collection('user')
+//         .doc(userId)
+//         .collection('expense')
+//         .orderBy('createdAt', descending: true)
+//         .snapshots();
+//   }
+// }
+//
+// /// SQLite + Firestore combined helper
+// class DbHelperExpense extends ChangeNotifier {
+//   // Singleton
+//   DbHelperExpense._();
+//   static final DbHelperExpense getInstance = DbHelperExpense._();
+//
+//   Database? _db;
+//
+//   static const String TABLE_NAME = 'expense_new';
+//   static const String COLUMN_ID = 'id';
+//   static const String COLUMN_NAME = 'name';
+//   static const String COLUMN_AMOUNT = 'amount';
+//   static const String COLUMN_DATE = 'dateTime';
+//   static const String COLUMN_FIRESTORE_ID = 'firestoreId';
+//
+//   final FirestoreService firestoreService = FirestoreService();
+//
+//   /// Open or create SQLite DB
+//   Future<Database> getDB() async {
+//     if (_db != null) return _db!;
+//     Directory appDir = await getApplicationDocumentsDirectory();
+//     String path = join(appDir.path, 'expenseDBNew.db');
+//
+//     _db = await openDatabase(path, version: 1, onCreate: (db, version) {
+//       db.execute('''
+//         CREATE TABLE $TABLE_NAME(
+//           $COLUMN_ID INTEGER PRIMARY KEY AUTOINCREMENT,
+//           $COLUMN_FIRESTORE_ID TEXT,
+//           $COLUMN_NAME TEXT,
+//           $COLUMN_AMOUNT REAL,
+//           $COLUMN_DATE TEXT
+//         )
+//       ''');
+//     });
+//
+//     return _db!;
+//   }
+//
+//   /// Add expense (SQLite + Firestore)
+//   Future<void> addExpense({
+//     required String userId,
+//     required String name,
+//     required double amount,
+//     required String date,
+//   }) async {
+//     try {
+//       final docRef = await firestoreService.addExpenseToCloud(
+//         userId: userId,
+//         name: name,
+//         amount: amount,
+//         dateIso: date,
+//       );
+//
+//       final db = await getDB();
+//       await db.insert(TABLE_NAME, {
+//         COLUMN_FIRESTORE_ID: docRef.id,
+//         COLUMN_NAME: name,
+//         COLUMN_AMOUNT: amount,
+//         COLUMN_DATE: date,
+//       });
+//
+//       notifyListeners();
+//     } catch (e) {
+//       print('Error adding expense: $e');
+//     }
+//   }
+//
+//   /// Update expense
+//   Future<void> updateExpense({
+//     required String userId,
+//     required String firestoreId,
+//     required int localId,
+//     required String name,
+//     required double amount,
+//     required String date,
+//   }) async {
+//     try {
+//       await firestoreService.updateExpenseInCloud(
+//         userId: userId,
+//         docId: firestoreId,
+//         name: name,
+//         amount: amount,
+//         dateIso: date,
+//       );
+//
+//       final db = await getDB();
+//       await db.update(
+//         TABLE_NAME,
+//         {
+//           COLUMN_NAME: name,
+//           COLUMN_AMOUNT: amount,
+//           COLUMN_DATE: date,
+//         },
+//         where: '$COLUMN_ID = ?',
+//         whereArgs: [localId],
+//       );
+//
+//       notifyListeners();
+//     } catch (e) {
+//       print('Error updating expense: $e');
+//     }
+//   }
+//
+//   /// Delete expense
+//   Future<void> deleteExpense({
+//     required String userId,
+//     required String firestoreId,
+//     required int localId,
+//   }) async {
+//     try {
+//       await firestoreService.deleteExpenseFromCloud(
+//         userId: userId,
+//         docId: firestoreId,
+//       );
+//
+//       final db = await getDB();
+//       await db.delete(
+//         TABLE_NAME,
+//         where: '$COLUMN_ID = ?',
+//         whereArgs: [localId],
+//       );
+//
+//       notifyListeners();
+//     } catch (e) {
+//       print('Error deleting expense: $e');
+//     }
+//   }
+//
+//   /// Sync Firestore → SQLite
+//   Future<void> syncFirestoreToLocal(String userId) async {
+//     try {
+//       final expenses = await firestoreService.fetchAllExpense(userId);
+//       final db = await getDB();
+//       final existing = await db.query(TABLE_NAME);
+//
+//       for (var doc in expenses) {
+//         final data = doc.data() as Map<String, dynamic>;
+//         final docId = doc.id;
+//
+//         final isExist = existing.any(
+//               (e) => e[COLUMN_FIRESTORE_ID] != null && e[COLUMN_FIRESTORE_ID] == docId,
+//         );
+//
+//         if (!isExist) {
+//           await db.insert(TABLE_NAME, {
+//             COLUMN_FIRESTORE_ID: docId,
+//             COLUMN_NAME: data['name'],
+//             COLUMN_AMOUNT: (data['amount'] as num).toDouble(),
+//             COLUMN_DATE: data['dateTime'],
+//           });
+//         }
+//       }
+//
+//       notifyListeners();
+//     } catch (e) {
+//       print('Error syncing Firestore to local: $e');
+//     }
+//   }
+//
+//   /// Real-time Firestore listener
+//   void listenToFirestoreStream(String userId) {
+//     firestoreService.listenToExpenseStream(userId).listen((snapshot) async {
+//       await syncFirestoreToLocal(userId);
+//     });
+//   }
+//
+//   /// Fetch all local expenses
+//   Future<List<Map<String, dynamic>>> getAllLocalExpenses() async {
+//     final db = await getDB();
+//     return await db.query(TABLE_NAME);
+//   }
+//
+//   /// Calculations
+//   Future<Map<String, dynamic>> calculateMonthlyTotals() async {
+//     final db = await getDB();
+//     final allExpenses = await db.query(TABLE_NAME);
+//
+//     Map<int, double> monthlyTotals = {};
+//     int? startMonth;
+//
+//     for (var expense in allExpenses) {
+//       final dateStr = expense[COLUMN_DATE] as String;
+//       final amount = (expense[COLUMN_AMOUNT] as num).toDouble();
+//       final date = DateTime.parse(dateStr);
+//       final month = date.month;
+//
+//       monthlyTotals[month] = (monthlyTotals[month] ?? 0) + amount;
+//       startMonth ??= month;
+//     }
+//
+//     return {
+//       'monthlyTotals': monthlyTotals,
+//       'startMonth': startMonth ?? DateTime.now().month,
+//       'allExpenses': allExpenses,
+//     };
+//   }
+//
+//   Future<Map<int, Map<int, double>>> calculateYearlyMonthlyTotals() async {
+//     final db = await getDB();
+//     final allExpenses = await db.query(TABLE_NAME);
+//
+//     Map<int, Map<int, double>> yearlyMonthlyTotals = {};
+//
+//     for (var expense in allExpenses) {
+//       final dateStr = expense[COLUMN_DATE] as String;
+//       final date = DateTime.parse(dateStr);
+//       final amount = (expense[COLUMN_AMOUNT] as num).toDouble();
+//
+//       final year = date.year;
+//       final month = date.month;
+//
+//       yearlyMonthlyTotals.putIfAbsent(year, () => {});
+//       yearlyMonthlyTotals[year]![month] =
+//           (yearlyMonthlyTotals[year]![month] ?? 0) + amount;
+//     }
+//
+//     return yearlyMonthlyTotals;
+//   }
+//
+//   Future<Map<int, double>> calculateDailyTotals(int year, int month) async {
+//     final db = await getDB();
+//     final results = await db.rawQuery('''
+//       SELECT substr($COLUMN_DATE, 1, 10) as only_date, SUM($COLUMN_AMOUNT) as total
+//       FROM $TABLE_NAME
+//       WHERE strftime('%Y', substr($COLUMN_DATE, 1, 10)) = ?
+//         AND strftime('%m', substr($COLUMN_DATE, 1, 10)) = ?
+//       GROUP BY only_date
+//       ORDER BY only_date ASC
+//     ''', [year.toString(), month.toString().padLeft(2, '0')]);
+//
+//     Map<int, double> dailyTotals = {};
+//     for (var row in results) {
+//       try {
+//         final parsedDate = DateTime.parse(row['only_date'] as String);
+//         final total = (row['total'] as num).toDouble();
+//         dailyTotals[parsedDate.day] = total;
+//       } catch (e) {
+//         print('Error parsing daily total: $e');
+//       }
+//     }
+//
+//     return dailyTotals;
+//   }
+// }
+
